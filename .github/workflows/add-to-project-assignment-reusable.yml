@@ -43,7 +43,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       assignees: ${{ steps.assignees.outputs.assignees }}
-      needs-project-check: ${{ steps.check-assignee-in-team.outputs.result }}
+      needs-proj-check: ${{ steps.proj-check.outputs.result }}
     steps:
       - name: Check assignees
         id: assignees
@@ -121,7 +121,7 @@ jobs:
             core.setOutput('member-status', JSON.stringify(is_member));
 
       - name: Check if Assignee in Team
-        id: check-assignee-in-team
+        id: proj-check
         uses: actions/github-script@v9
         env:
           ASSIGNEES: ${{ steps.assignees.outputs.assignees }}
@@ -132,8 +132,11 @@ jobs:
             const assignees = JSON.parse(process.env.ASSIGNEES);
             const member_status = JSON.parse(process.env.MEMBER_STATUS);
 
-            const member_assignees = assignees.filter((u) => member_status[u]);
-            const result = (member_assignees.length > 0);
+            const intersect = assignees.filter((u) => member_status[u]);
+
+            console.log(`Intersection of assignees and team members: ${JSON.stringify(intersect)}`);
+            const result = Boolean(intersect.length > 0);
+            console.log(`Result: ${result}`);
 
             core.setOutput('result', JSON.stringify(result));
 
