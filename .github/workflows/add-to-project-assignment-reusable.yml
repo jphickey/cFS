@@ -4,10 +4,9 @@ on:
   workflow_call:
     inputs:
       project-org:
-        description: 'Org containing GitHub project'
+        description: 'Org containing GitHub project, defaults to repo owner'
         required: false
         type: string
-        # Default project is NASA cFS Development
         default: ''
       dev-project-number:
         description: 'number of GitHub development project'
@@ -25,7 +24,7 @@ on:
         type: string
         default: 'cfs'
       team-org:
-        description: 'Organization of Team'
+        description: 'Organization of Team, defaults to project org'
         required: false
         type: string
         default: ''
@@ -36,7 +35,7 @@ env:
   DEV_PROJECT_NUM: ${{ inputs.dev-project-number }}
   TRIAGE_PROJECT_NUM: ${{ inputs.triage-project-number }}
   TEAM_SLUG: ${{ inputs.team-slug }}
-  TEAM_ORG: ${{ inputs.team-org || github.repository_owner }}
+  TEAM_ORG: ${{ inputs.team-org || inputs.project-org || github.repository_owner }}
 
 jobs:
   query-info:
