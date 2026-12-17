@@ -312,7 +312,7 @@ jobs:
             });
 
             let output = {}
-            const nodes = result["node"]["projectItems"]["nodes"];
+            const nodes = project_items["node"]["projectItems"]["nodes"];
 
             if (Array.isArray(nodes)) {
                 for (const node of nodes) {
