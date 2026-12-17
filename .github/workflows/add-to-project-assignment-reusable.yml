@@ -142,7 +142,7 @@ jobs:
                 }
             }
 
-            const projectData = await github.graphql(project_query, {
+            const project_data = await github.graphql(project_query, {
               "owner": process.env.PROJECT_ORG,
               "devProjectNumber": parseInt(process.env.DEV_PROJECT_NUM),
               "triageProjectNumber": parseInt(process.env.TRIAGE_PROJECT_NUM)
@@ -158,7 +158,7 @@ jobs:
             // Easier to get forgiveness than permission here, in case any data is missing
             const output_obj = output_maps.map((f) => {
                 try {
-                    return f(projects);
+                    return f(project_data);
                 }
                 catch {
                     return undefined;
