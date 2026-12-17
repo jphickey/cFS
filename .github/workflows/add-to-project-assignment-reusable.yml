@@ -43,7 +43,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       assignees: ${{ steps.assignees.outputs.assignees }}
-      needs-proj-check: ${{ steps.proj-check.outputs.result }}
+      needs-proj-check: ${{ steps.proj-check.outputs.needs-proj-check }}
     steps:
       - name: Check assignees
         id: assignees
@@ -138,13 +138,13 @@ jobs:
             const result = Boolean(intersect.length > 0);
             console.log(`Result: ${result}`);
 
-            core.setOutput('result', JSON.stringify(result));
+            core.setOutput('needs-proj-check', JSON.stringify(result));
 
   set-project:
     name: Check and update project
     runs-on: ubuntu-latest
     needs: query-info
-    if: ${{ fromJSON(needs.query-info.outputs.check-project) }}
+    if: ${{ fromJSON(needs.query-info.outputs.needs-proj-check) }}
     steps:
       - name: Query Project Config
         id: query-config
