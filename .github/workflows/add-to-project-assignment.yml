@@ -1,0 +1,11 @@
+name: Add Issue or PR to Project after Assignment
+
+on:
+  issues:
+    types: [opened, reopened, assigned]
+
+jobs:
+  add-to-project:
+    name: Check assignee and add to project
+    uses: jphickey/cFS/.github/workflows/add-to-project-assignment-reusable.yml@jph-wip-1232-a2p
+    secrets: inherit
