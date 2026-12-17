@@ -43,8 +43,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       assignees: ${{ steps.assignees.outputs.assignees }}
-      member-status: ${{ steps.check-team.outputs.member-status }}
-      check-project: ${{ steps.check-assignee-in-team.outputs.result }}
+      needs-project-check: ${{ steps.check-assignee-in-team.outputs.result }}
     steps:
       - name: Check assignees
         id: assignees
@@ -61,7 +60,6 @@ jobs:
             }
             assignee_logins = assignees.map((a) => { return a.login });
             core.setOutput('assignees', JSON.stringify(assignee_logins))
-
 
       - name: Check Team Membership
         id: check-team
