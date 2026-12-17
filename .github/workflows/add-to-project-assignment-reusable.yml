@@ -308,7 +308,7 @@ jobs:
             `;
 
             const project_items = await github.graphql(projectitem_query, {
-              "id": context.payload. github.event.issue.node_id
+              "id": subject_node_id
             });
 
             let output = {}
