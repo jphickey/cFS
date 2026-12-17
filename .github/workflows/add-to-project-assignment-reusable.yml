@@ -66,7 +66,7 @@ jobs:
         id: project
         uses: actions/github-script@v9
         with:
-          token: ${{ secrets.GRAPHQL_TOKEN || github.token }}
+          github-token: ${{ secrets.GRAPHQL_TOKEN || github.token }}
           script: |
             const project_query = `
             query($owner: String!, $devProjectNumber: Int!, $triageProjectNumber: Int!) {
@@ -173,7 +173,7 @@ jobs:
         env:
           USERNAMES: ${{ steps.assignees.outputs.assignees }}
         with:
-          token: ${{ secrets.GRAPHQL_TOKEN || github.token }}
+          github-token: ${{ secrets.GRAPHQL_TOKEN || github.token }}
           script: |
             const org = process.env.TEAM_ORG;
             const team_slug = process.env.TEAM_SLUG;
