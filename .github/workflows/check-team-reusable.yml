@@ -1,0 +1,90 @@
+name: Check Team Membership Reusable Workflow
+
+on:
+  workflow_call:
+    inputs:
+      usernames:
+        description: 'a JSON list of usernames to check'
+        required: true
+        type: string
+      team-slug:
+        description: 'Team to check membership'
+        required: true
+        type: string
+      team-org:
+        description: 'Organization of Team'
+        required: false
+        type: string
+        default: ''
+    outputs:
+      member-status:
+        description: 'a JSON result object with boolean(s)'
+        value: ${{ jobs.check-team-membership.outputs.member-status }}
+
+env:
+  USERNAMES: ${{ inputs.usernames }}
+  TEAM_SLUG: ${{ inputs.team-slug }}
+  TEAM_ORG: ${{ inputs.team-org || github.repository_owner }}
+
+jobs:
+  check-team-membership:
+    name: Check team membership
+    runs-on: ubuntu-latest
+    outputs:
+      member-status: ${{ steps.check.outputs.member-status }}
+    steps:
+      - name: Check Team Membership
+        id: check
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const org = process.env.TEAM_ORG;
+            const team_slug = process.env.TEAM_SLUG;
+            let usernames_in = process.env.USERNAMES;
+            let is_member = {};
+
+            // The usernames input might be a simple single string or a JSON array
+            // check for any non-alphanumeric chars, which suggest JSON encoding
+            try {
+              if (!/^[a-z0-9_]+$/i.test(usernames_in)) {
+                // Parse it as JSON.  This may fail if incorrectly formatted.
+                usernames_in = JSON.parse(usernames_in);
+              }
+            }
+            catch {
+              core.setFailed(`Unable to parse input usernames`);
+              usernames_in = null;  // the rest of this will be a no-op
+            }
+
+            // ensure the input is an array
+            if (!Array.isArray(usernames_in)) {
+              usernames_in = [ usernames_in ];
+            }
+
+            // get only the string elements with only alphanumeric chars (filters out any nonsense)
+            const usernames = usernames_in.filter((u) => { return (typeof u == 'string' && /^[a-z0-9_]+$/i.test(u)) })
+
+            for (const username of usernames) {
+              console.log(`Checking if ${username} is in ${org}/${team_slug}`);
+              is_member[username] = false;
+              try {
+                const response = await github.rest.teams.getMembershipForUserInOrg({
+                  org: org,
+                  team_slug: team_slug,
+                  username: username,
+                });
+
+                if (response.status === 200 && response.data.state === 'active') {
+                  is_member[username] = true;
+                  break;
+                }
+              } catch (error) {
+                if (error.status === 404) {
+                  console.log(`User ${username} is not a member of team ${team_slug}.`);
+                } else {
+                  console.log(`API Error checking team membership: ${error.message}`);
+                }
+              }
+            }
+
+            core.setOutput('member-status', JSON.stringify(is_member));

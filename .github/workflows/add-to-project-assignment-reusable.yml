@@ -144,8 +144,8 @@ jobs:
 
             const projectData = await github.graphql(project_query, {
               "owner": process.env.PROJECT_ORG,
-              "devProjectNumber": process.env.DEV_PROJECT_NUM,
-              "triageProjectNumber": process.env.TRIAGE_PROJECT_NUM
+              "devProjectNumber": parseInt(process.env.DEV_PROJECT_NUM),
+              "triageProjectNumber": parseInt(process.env.TRIAGE_PROJECT_NUM)
             });
 
             // We only are interested in a few specific IDs for translation here
