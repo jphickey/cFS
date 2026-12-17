@@ -43,8 +43,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       assignees: ${{ steps.assignees.outputs.assignees }}
-      mutations: ${{ steps.project.outputs.mutations }}
       member-status: ${{ steps.check-team.outputs.member-status }}
+      check-project: ${{ steps.check-assignee-in-team.outputs.result }}
     steps:
       - name: Check assignees
         id: assignees
@@ -62,8 +62,91 @@ jobs:
             assignee_logins = assignees.map((a) => { return a.login });
             core.setOutput('assignees', JSON.stringify(assignee_logins))
 
-      - name: Check Project
-        id: project
+
+      - name: Check Team Membership
+        id: check-team
+        uses: actions/github-script@v9
+        env:
+          USERNAMES: ${{ steps.assignees.outputs.assignees }}
+        with:
+          github-token: ${{ secrets.GRAPHQL_TOKEN || github.token }}
+          script: |
+            const org = process.env.TEAM_ORG;
+            const team_slug = process.env.TEAM_SLUG;
+            let usernames_in = process.env.USERNAMES;
+            let is_member = {};
+
+            // The usernames input might be a simple single string or a JSON array
+            // check for any non-alphanumeric chars, which suggest JSON encoding
+            try {
+              if (!/^[a-z0-9_]+$/i.test(usernames_in)) {
+                // Parse it as JSON.  This may fail if incorrectly formatted.
+                usernames_in = JSON.parse(usernames_in);
+              }
+            }
+            catch {
+              core.setFailed(`Unable to parse input usernames`);
+              usernames_in = null;  // the rest of this will be a no-op
+            }
+
+            // ensure the input is an array
+            if (!Array.isArray(usernames_in)) {
+              usernames_in = [ usernames_in ];
+            }
+
+            // get only the string elements with only alphanumeric chars (filters out any nonsense)
+            const usernames = usernames_in.filter((u) => { return (typeof u == 'string' && /^[a-z0-9_]+$/i.test(u)) })
+
+            for (const username of usernames) {
+              console.log(`Checking if ${username} is in ${org}/${team_slug}`);
+              is_member[username] = false;
+              try {
+                const response = await github.rest.teams.getMembershipForUserInOrg({
+                  org: org,
+                  team_slug: team_slug,
+                  username: username,
+                });
+
+                if (response.status === 200 && response.data.state === 'active') {
+                  is_member[username] = true;
+                  break;
+                }
+              } catch (error) {
+                if (error.status === 404) {
+                  console.log(`User ${username} is not a member of team ${team_slug}.`);
+                } else {
+                  console.log(`API Error checking team membership: ${error.message}`);
+                }
+              }
+            }
+
+            core.setOutput('member-status', JSON.stringify(is_member));
+
+      - name: Check if Assignee in Team
+        id: check-assignee-in-team
+        uses: actions/github-script@v9
+        env:
+          ASSIGNEES: ${{ steps.assignees.outputs.assignees }}
+          MEMBER_STATUS: ${{ steps.check-team.outputs.member-status }}
+        with:
+          github-token: ${{ secrets.GRAPHQL_TOKEN || github.token }}
+          script: |
+            const assignees = JSON.parse(process.env.ASSIGNEES);
+            const member_status = JSON.parse(process.env.MEMBER_STATUS);
+
+            const member_assignees = assignees.filter((u) => member_status[u]);
+            const result = (member_assignees.length > 0);
+
+            core.setOutput('result', JSON.stringify(result));
+
+  set-project:
+    name: Check and update project
+    runs-on: ubuntu-latest
+    needs: query-info
+    if: ${{ fromJSON(needs.query-info.outputs.check-project) }}
+    steps:
+      - name: Query Project Config
+        id: query-config
         uses: actions/github-script@v9
         with:
           github-token: ${{ secrets.GRAPHQL_TOKEN || github.token }}
@@ -167,87 +250,90 @@ jobs:
 
             core.setOutput('mutations', JSON.stringify(output_obj));
 
-      - name: Check Team Membership
-        id: check-team
+      - name: Query Project Items
+        id: query-items
         uses: actions/github-script@v9
-        env:
-          USERNAMES: ${{ steps.assignees.outputs.assignees }}
         with:
           github-token: ${{ secrets.GRAPHQL_TOKEN || github.token }}
           script: |
-            const org = process.env.TEAM_ORG;
-            const team_slug = process.env.TEAM_SLUG;
-            let usernames_in = process.env.USERNAMES;
-            let is_member = {};
-
-            // The usernames input might be a simple single string or a JSON array
-            // check for any non-alphanumeric chars, which suggest JSON encoding
-            try {
-              if (!/^[a-z0-9_]+$/i.test(usernames_in)) {
-                // Parse it as JSON.  This may fail if incorrectly formatted.
-                usernames_in = JSON.parse(usernames_in);
-              }
-            }
-            catch {
-              core.setFailed(`Unable to parse input usernames`);
-              usernames_in = null;  // the rest of this will be a no-op
-            }
-
-            // ensure the input is an array
-            if (!Array.isArray(usernames_in)) {
-              usernames_in = [ usernames_in ];
-            }
-
-            // get only the string elements with only alphanumeric chars (filters out any nonsense)
-            const usernames = usernames_in.filter((u) => { return (typeof u == 'string' && /^[a-z0-9_]+$/i.test(u)) })
-
-            for (const username of usernames) {
-              console.log(`Checking if ${username} is in ${org}/${team_slug}`);
-              is_member[username] = false;
-              try {
-                const response = await github.rest.teams.getMembershipForUserInOrg({
-                  org: org,
-                  team_slug: team_slug,
-                  username: username,
-                });
-
-                if (response.status === 200 && response.data.state === 'active') {
-                  is_member[username] = true;
-                  break;
+            const projectitem_query = `
+            query($id: ID!) {
+                node(id: $id) {
+                    ... on PullRequest {
+                        id
+                        projectItems(first: 25) {
+                            nodes {
+                                ...getSprintStatusValue
+                            }
+                        }
+                    }
+                    ... on Issue {
+                        id
+                        projectItems(first: 25) {
+                            nodes {
+                                ...getSprintStatusValue
+                            }
+                        }
+                    }
                 }
-              } catch (error) {
-                if (error.status === 404) {
-                  console.log(`User ${username} is not a member of team ${team_slug}.`);
-                } else {
-                  console.log(`API Error checking team membership: ${error.message}`);
+            }
+            fragment getSprintStatusValue on ProjectV2Item {
+                id
+                project {
+                    id
                 }
-              }
+                sprint: fieldValueByName(name: "Sprint") {
+                    ... on ProjectV2ItemFieldIterationValue {
+                        id
+                        field {
+                            ... on ProjectV2IterationField {
+                                id
+                            }
+                        }
+                    }
+                }
+                status: fieldValueByName(name: "Status") {
+                    ... on ProjectV2ItemFieldSingleSelectValue {
+                        id
+                        field {
+                            ... on ProjectV2SingleSelectField {
+                                id
+                            }
+                        }
+                    }
+                }
+            }
+            `;
+
+            const project_items = await github.graphql(projectitem_query, {
+              "id": github.event.issue.node_id
+            });
+
+            let output = {}
+            const nodes = result["node"]["projectItems"]["nodes"];
+
+            if (Array.isArray(nodes)) {
+                for (const node of nodes) {
+                    var out_obj = { "itemId":node.id };
+                    const got_fields = ["sprint","status"].filter((f) => { return Boolean(node[f]) && node[f].field });
+                    got_fields.forEach((fn) => {
+                        out_obj["valueId"] = node[fn].id;
+                        out_obj["fieldId"] = node[fn].field.id;
+                    });
+                    output[node.project.id] ||= [];
+                    output[node.project.id].push(out_obj);
+                }
             }
 
-            core.setOutput('member-status', JSON.stringify(is_member));
+            core.setOutput('items', JSON.stringify(output));
 
-  summarize:
-    name: Summarize outputs
-    runs-on: ubuntu-latest
-    needs: query-info
-    steps:
-      - name: Assignees
-        env:
-          ASSIGNEES: ${{ needs.query-info.outputs.assignees }}
-        run: |
-          echo "Assignees:" >> "$GITHUB_STEP_SUMMARY"
-          echo "${ASSIGNEES}" | jq . | >> "$GITHUB_STEP_SUMMARY"
 
       - name: Mutations
         env:
-          MUTATIONS: ${{ needs.query-info.outputs.mutations }}
+          MUTATIONS: ${{ steps.query-config.outputs.mutations }}
+          ITEMS: ${{ steps.query-items.outputs.items }}
         run: |
           echo "Mutations:" >> "$GITHUB_STEP_SUMMARY"
-          echo "${MUTATIONS}" | jq . | >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Membership
-        env:
-          MEMBER_STATUS: ${{ needs.query-info.outputs.member-status }}
-        run: |
-          echo "Membership:" >> "$GITHUB_STEP_SUMMARY"
-          echo "${MEMBER_STATUS}" | jq . | >> "$GITHUB_STEP_SUMMARY"
+          echo "${MUTATIONS}" | jq . >> "$GITHUB_STEP_SUMMARY"
+          echo "Items:" >> "$GITHUB_STEP_SUMMARY"
+          echo "${ITEMS}" | jq . >> "$GITHUB_STEP_SUMMARY"
