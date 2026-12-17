@@ -257,6 +257,7 @@ jobs:
         with:
           github-token: ${{ secrets.GRAPHQL_TOKEN || github.token }}
           script: |
+            const subject_node_id = context.payload.issue.node_id
             const projectitem_query = `
             query($id: ID!) {
                 node(id: $id) {
@@ -307,7 +308,7 @@ jobs:
             `;
 
             const project_items = await github.graphql(projectitem_query, {
-              "id": github.event.issue.node_id
+              "id": context.payload. github.event.issue.node_id
             });
 
             let output = {}
